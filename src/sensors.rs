@@ -54,6 +54,8 @@ pub struct Sample {
     pub hdd: Option<f64>,
     pub ssd: Option<f64>,
     pub ssd_label: &'static str,
+    /// Memory in use, such as "12.5/32 GB (39%)".
+    pub memory: String,
     /// Hottest drive of each kind.
     pub hdd_temp: Option<f64>,
     pub ssd_temp: Option<f64>,
@@ -483,6 +485,8 @@ const STICK_BUSY: f64 = 3.0;
 pub struct Sensors { pdh: Pdh, energy: Counter, time: Counter, utility: Counter, mhz: Counter, idle: Counter, read: Counter, write: Counter, shared: Counter, nvml: Option<Nvml>, igcl: Option<Igcl>, hw: Hardware }
 
 fn gib(bytes: u64) -> f64 { bytes as f64 / (1u64 << 30) as f64 }
+/// Windows keeps a little memory for itself, so the total is rounded to the size that is installed.
+fn memory_text(used: u64, total: u64) -> String { format!("{:.1}/{:.0} GB ({:.0}%)", gib(used), gib(total), used as f64 / total as f64 * 100.0) }
 fn percent_text(p: Option<f64>) -> String { p.map_or("--".into(), |p| format!("{p:.0}%")) }
 
 fn rate(bytes: f64) -> String {
@@ -572,6 +576,7 @@ impl Sensors {
         if unsafe { GlobalMemoryStatusEx(&mut m) } != 0 && m.total > 0 {
             let used = m.total - m.free;
             mem.percent = Some(used as f64 / m.total as f64 * 100.0);
+            s.memory = memory_text(used, m.total);
             mem.live = format!("{:.1} of {:.1} GB · {}", gib(used), gib(m.total), percent_text(mem.percent));
         }
         s.components.push(mem);
@@ -648,6 +653,12 @@ mod tests {
             assert_eq!(chip_temps(&name), (None, None), "service stopped");
             CloseHandle(h);
         }
+    }
+
+    #[test]
+    fn memory_shows_used_and_total() {
+        let gb = |v: f64| (v * (1u64 << 30) as f64) as u64;
+        assert_eq!(memory_text(gb(12.5), gb(31.8)), "12.5/32 GB (39%)");
     }
 
     #[test]

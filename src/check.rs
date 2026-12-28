@@ -38,6 +38,7 @@ pub fn render(folder: &str, history: Option<&String>) -> windows::core::Result<(
     // The widest values the layout has to hold.
     for (c, live) in worst.components.iter_mut().zip(["5.21 GHz · 100%", "12.4 GB shared · 100%", "11.9 of 12 GB · 2910 MHz · 100%", "31.4 of 31.8 GB · 100%", "7300 MB/s"]) { c.live = live.into(); c.percent = Some(100.0); c.temp = Some(100.0); }
     for p in &mut worst.components[4].parts { p.live = "3500 MB/s · 100%".into(); }
+    worst.memory = "127.9/128 GB (100%)".into();
     (worst.hdd, worst.ssd) = (Some(100.0), Some(100.0));
     (worst.hdd_temp, worst.ssd_temp) = (Some(100.0), Some(100.0));
     let live = sample(&settings);

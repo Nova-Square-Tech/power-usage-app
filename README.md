@@ -4,10 +4,10 @@ Live power draw, usage and temperatures for a Windows PC, shown on the taskbar, 
 
 Download the zip from [Releases](https://github.com/Nova-Square-Tech/power-usage-app/releases/latest), unzip it anywhere and run `WattBar.exe`. It is one file of about half a megabyte and needs no installer, administrator rights or internet access. Only the optional sensor service below needs those, once, to set up.
 
-- **Taskbar readout:** total watts, then how busy the CPU, integrated GPU, graphics card, memory, hard drives and NVMe drives are, in percent, each with its temperature (memory has none). The drive figures show the busiest and the hottest drive of each kind. Click for details, right-click for the menu.
+- **Taskbar readout:** total watts, then how busy the CPU, integrated GPU, graphics card, hard drives and NVMe drives are, in percent, each with its temperature. Memory shows the amount in use, the total and the percentage, such as `12.5/32 GB (39%)`. The drive figures show the busiest and the hottest drive of each kind. Click for details, right-click for the menu.
 - **Detail view:** every reading on one page with no scrolling. It scales to the window, from a 720p screen to 4K. Display options, the electricity price and the allowances are under *Settings*.
-- **Desktop widget:** drag to move, double-click for details.
-- **Tray icon:** shows the current watts. Windows may put it in the `^` overflow at first; drag it out to keep it visible.
+- **Desktop widget:** total watts, then usage, temperature and watts for each part, with memory shown as on the taskbar. Drag to move, double-click for details.
+- **Tray icon:** shows the current watts, with usage when you point at it. Windows may put it in the `^` overflow at first; drag it out to keep it visible.
 - **Minimize or close** the detail view and the app keeps running in the tray. Use *Quit WattBar* in the tray menu to stop it.
 - `--tray` starts without opening the detail view, `--quit` closes a running copy, and `--dump | more` prints one reading.
 
@@ -40,6 +40,7 @@ Only kernel code can read these sensors, so they need a one-time setup: open *Se
 `WattBar.exe --remove-sensors` removes the service. Remove PawnIO under Windows *Settings > Apps*. Without them, WattBar shows `--` for these two temperatures and everything else works.
 
 The two PawnIO modules in `modules\` are built into `WattBar.exe`. They come from [PawnIO.Modules 0.2.12](https://github.com/namazso/PawnIO.Modules) under LGPL 2.1; the license is in `PawnIO modules license.txt`.
+
 ## Energy history and cost
 
 WattBar adds up the estimated total for each day and keeps it in `WattBar.history.csv` beside the exe, saved once a minute and on exit. The detail view shows the last 30 days or 12 months. Time when WattBar isn't running is not counted.

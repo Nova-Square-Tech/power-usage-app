@@ -354,7 +354,7 @@ pub fn widget(c: &Canvas, s: Option<&Sample>) {
     let mut row = |ink: u32, name: &str, busy: &str, temp: &str, power: &str| {
         c.dot(18.0, y + 8.0, 4.0, ink);
         c.text(29.0, y, 122.0, name, 12.0, false, MUTED, Align::Left);
-        for (edge, w, t) in [(188.0, 36.0, busy), (238.0, 46.0, temp), (286.0, 44.0, power)] { c.text(edge - w, y, w, t, 12.0, false, TEXT, Align::Right); }
+        for (edge, w, t) in [(188.0, 36.0, busy), (238.0, if busy.is_empty() { 150.0 } else { 46.0 }, temp), (286.0, 44.0, power)] { c.text(edge - w, y, w, t, 12.0, false, TEXT, Align::Right); }
         y += 21.0;
     };
     let Some(s) = s else { return };
@@ -362,12 +362,14 @@ pub fn widget(c: &Canvas, s: Option<&Sample>) {
     for i in s.components.iter().filter(|i| i.id <= STORAGE) {
         shown += i.watts;
         let temp = match i.id { MEMORY => String::new(), STORAGE => i.parts.iter().filter_map(|p| p.temp).reduce(f64::max).map_or(String::new(), |t| degrees(Some(t))), _ => degrees(i.temp) };
-        row(COLORS[i.id], i.name, &percent(i.percent), &temp, &if i.source == Source::Unavailable { "--".into() } else { whole(i.watts) });
+        // Memory has no temperature, so its longer text runs through that column.
+        let (busy, temp) = if i.id == MEMORY { (String::new(), s.memory.clone()) } else { (percent(i.percent), temp) };
+        row(COLORS[i.id], i.name, &busy, &temp, &if i.source == Source::Unavailable { "--".into() } else { whole(i.watts) });
     }
     row(MUTED, "Other parts", "", "", &whole(s.total() - shown));
 }
 
-pub const TASKBAR: (f32, f32) = (374.0, 40.0);
+pub const TASKBAR: (f32, f32) = (412.0, 40.0);
 /// Total watts, then how busy each part is.
 pub fn taskbar(c: &Canvas, s: Option<&Sample>, light: bool, hover: bool) {
     let (ink, soft) = if light { (0x191919, 0x555555) } else { (0xFFFFFF, 0xC4C4C4) };
@@ -375,15 +377,16 @@ pub fn taskbar(c: &Canvas, s: Option<&Sample>, light: bool, hover: bool) {
     c.fill_alpha(Rect::new(0.0, 0.0, TASKBAR.0, TASKBAR.1), 4.0, 0x808080, if hover { 0.15 } else { 0.01 });
     c.text(4.0, 9.0, 66.0, &s.map_or("-- W".into(), |s| whole(s.total())), 16.0, true, ink, Align::Right);
     let Some(s) = s else { return };
-    // Memory sticks report no temperature that Windows can read.
+    // Memory sticks report no temperature that Windows can read, so that cell shows the amount in use instead.
     let cells = [
         ("CPU", s.percent(CPU), Some(s.temp(CPU))), ("iGPU", s.percent(IGPU), Some(s.temp(IGPU))), ("HDD", s.hdd, Some(s.hdd_temp)),
         ("GPU", s.percent(GPU), Some(s.temp(GPU))), ("RAM", s.percent(MEMORY), None), (s.ssd_label, s.ssd, Some(s.ssd_temp)),
     ];
     for (i, (name, value, temp)) in cells.iter().enumerate() {
-        let (x, y) = (82.0 + (i % 3) as f32 * 97.0, 4.0 + (i / 3) as f32 * 15.5);
+        let (x, y) = ([82.0, 179.0, 320.0][i % 3], 4.0 + (i / 3) as f32 * 15.5);
         c.text(x, y, 34.0, name, 11.0, false, soft, Align::Left);
+        let Some(t) = temp else { c.text(x + 30.0, y, 116.0, &s.memory, 11.0, true, ink, Align::Left); continue };
         c.text(x + 30.0, y, 32.0, &percent(*value), 11.0, true, ink, Align::Right);
-        if let Some(t) = temp { c.text(x + 62.0, y, 28.0, &t.map_or("--".into(), |t| format!("{t:.0}°")), 11.0, false, ink, Align::Right); }
+        c.text(x + 62.0, y, 28.0, &t.map_or("--".into(), |t| format!("{t:.0}°")), 11.0, false, ink, Align::Right);
     }
 }

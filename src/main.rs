@@ -10,7 +10,7 @@ mod store;
 mod view;
 
 use draw::{Canvas, Rect, Surface, SURFACE};
-use sensors::{Sample, Sensors, Shared, CPU, GPU, IGPU, MEMORY};
+use sensors::{Sample, Sensors, Shared, CPU, GPU, IGPU};
 use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -492,7 +492,7 @@ impl App {
         let mut n = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.main.get(), uID: 1, uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP, uCallbackMessage: TRAY, ..Default::default() };
         let s = self.sample();
         let p = |id| s.as_ref().and_then(|s| s.percent(id)).map_or("--".into(), |v| format!("{v:.0}%"));
-        let tip = s.as_ref().map_or("WattBar".to_string(), |s| format!("WattBar: {:.0} W total\nCPU {}, iGPU {}\nGPU {}, RAM {}", s.total(), p(CPU), p(IGPU), p(GPU), p(MEMORY)));
+        let tip = s.as_ref().map_or("WattBar".to_string(), |s| format!("WattBar: {:.0} W total\nCPU {}, iGPU {}\nGPU {}\nRAM {}", s.total(), p(CPU), p(IGPU), p(GPU), s.memory));
         for (d, c) in n.szTip.iter_mut().zip(tip.encode_utf16().take(127)) { *d = c; }
         let text = s.as_ref().map_or("--".to_string(), |s| format!("{:.0}", s.total().min(999.0)));
         unsafe {
