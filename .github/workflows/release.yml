@@ -1,0 +1,89 @@
+# Tests and builds every push and pull request. On main, a version in Cargo.toml that has no release yet is released.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Includes the tests that check the bundled driver installer and the GitHub copy against the fixed checksum.
+      - name: Test
+        run: cargo test --locked -- --include-ignored
+      - name: Build
+        run: cargo build --release --locked
+      - name: Package
+        id: package
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages[0].version
+          $name = "WattBar-$version-windows-x64"
+          New-Item -ItemType Directory "out/$name" | Out-Null
+          Copy-Item target/release/WattBar.exe, driver/*, README.md "out/$name"
+          Compress-Archive "out/$name" "out/$name.zip"
+          Remove-Item "out/$name" -Recurse
+          Copy-Item driver/PawnIO_setup.exe out
+          Push-Location out
+          Get-ChildItem -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content SHA256SUMS.txt
+          Pop-Location
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: WattBar
+          path: out/
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read # to download the build
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.build.outputs.version }}
+    steps:
+      - name: Skip a version that is already released
+        id: check
+        run: |
+          tags=$(gh release list --limit 1000 --json tagName --jq '.[].tagName')
+          if grep -qxF "$TAG" <<< "$tags"; then
+            echo "$TAG is already released. Raise the version in Cargo.toml to release again."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Get the build
+        if: steps.check.outputs.new
+        run: gh run download "$GITHUB_RUN_ID" --name WattBar --dir out
+      - name: Publish the release
+        if: steps.check.outputs.new
+        run: |
+          cat > notes.md <<'NOTES'
+          Unzip `WattBar-*-windows-x64.zip` anywhere and run `WattBar.exe`. The PawnIO 2.2.0 driver installer is in the zip, and also attached on its own. To read the processor and integrated graphics temperatures, open *Settings* in WattBar and press *Install driver*.
+
+          WattBar is not code-signed, so Windows may warn before the first start. `SHA256SUMS.txt` lists the checksums of the files here.
+
+          PawnIO is by namazso: [driver source](https://github.com/namazso/PawnIO), [module source](https://github.com/namazso/PawnIO.Modules).
+          NOTES
+          (cd out && sha256sum --check SHA256SUMS.txt)
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "WattBar ${TAG#v}" --notes-file notes.md --generate-notes

@@ -1,0 +1,5 @@
+target/
+dist/
+# The earlier C# version and a picture of one PC, kept locally only.
+csharp-old/
+screenshot.png
