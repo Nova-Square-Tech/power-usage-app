@@ -58,3 +58,17 @@ Settings are kept in `Rigjoule.settings.txt` beside the exe, and errors in `Rigj
 ## Releases
 
 GitHub Actions tests and builds every push and pull request. To publish a release, raise `version` in `Cargo.toml` (and in `app.rc`) and push to `main`: a version that has no release yet is tagged and published with the driver installer included.
+
+## Code signing policy
+
+Releases are not code-signed yet, so Windows may warn before the first start. The plan is to apply for free signing by [SignPath.io](https://signpath.io), with a certificate from the [SignPath Foundation](https://signpath.org). Once that is in place, these rules apply:
+
+- Only `Rigjoule.exe` is signed, and only when GitHub Actions built it from this repository. The PawnIO installer keeps its own author's signature.
+- Every signing request is approved by hand.
+- Committer, reviewer and approver: [skhanal-td](https://github.com/skhanal-td).
+
+**Privacy:** this program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Its only network use is downloading the PawnIO installer from GitHub, after you press *Install driver* and only if the installer is not already in Rigjoule's folder.
+
+## License
+
+Rigjoule is under the [MIT License](LICENSE). The PawnIO modules built into it are by namazso, under LGPL 2.1, and the PawnIO installer is a separate program with its own license.

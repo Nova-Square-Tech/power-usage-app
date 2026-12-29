@@ -36,7 +36,7 @@ jobs:
           $version = (cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages[0].version
           $name = "Rigjoule-$version-windows-x64"
           New-Item -ItemType Directory "out/$name" | Out-Null
-          Copy-Item target/release/Rigjoule.exe, driver/*, README.md "out/$name"
+          Copy-Item target/release/Rigjoule.exe, driver/*, README.md, LICENSE "out/$name"
           Compress-Archive "out/$name" "out/$name.zip"
           Remove-Item "out/$name" -Recurse
           Copy-Item driver/PawnIO_setup.exe out
