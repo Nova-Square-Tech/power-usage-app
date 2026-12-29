@@ -94,7 +94,7 @@ pub fn page(c: &Canvas, p: &Page, w: f32, h: f32) -> Output {
     stat(340.0, "Average", &whole(p.average));
     stat(450.0, "Peak", &whole(p.peak));
     stat(560.0, "Energy used", &energy(p.session_kwh));
-    label(340.0, TOP + 45.0, 320.0, &format!("Since WattBar started at {}", store::clock(p.started, false)));
+    label(340.0, TOP + 45.0, 320.0, &format!("Since Rigjoule started at {}", store::clock(p.started, false)));
     let today = store::local_now().day;
     let cost = |kwh: f64| p.settings.cost(kwh).unwrap_or_else(|| "Set a price in Settings".into());
     for (x, name, u) in [(700.0, "Today, estimated", p.log.days(today, 1)[0]), (890.0, "This month, estimated", p.log.months(today, 1)[0])] {
@@ -104,7 +104,7 @@ pub fn page(c: &Canvas, p: &Page, w: f32, h: f32) -> Output {
     button(c, &mut out, p, Rect::new(w - MARGIN - 78.0, TOP, 78.0, 30.0), "Settings", Action::OpenSettings, false);
 
     let mut top = TOP + 88.0;
-    for t in [missing(s), if p.log.healthy() { String::new() } else { "⚠ The energy history can't be saved right now. WattBar.log has the reason.".into() }] {
+    for t in [missing(s), if p.log.healthy() { String::new() } else { "⚠ The energy history can't be saved right now. Rigjoule.log has the reason.".into() }] {
         if !t.is_empty() { c.text(MARGIN, top - 8.0, w - 2.0 * MARGIN, &t, 13.0, false, WARN, Align::Left); top += 20.0; }
     }
 
@@ -128,7 +128,7 @@ pub fn page(c: &Canvas, p: &Page, w: f32, h: f32) -> Output {
     let table = 268.0;
     let area = Rect::new(MARGIN, y, lw - table - 10.0, bottom - 36.0 - y);
     usage_table(c, &data, p, Rect::new(MARGIN + lw - table, y, table, 0.0));
-    let note = format!("Based on the estimated total{}. Counted only while WattBar is running{}.",
+    let note = format!("Based on the estimated total{}. Counted only while Rigjoule is running{}.",
         if p.settings.monitor_watts > 0.0 { ", including the monitor allowance" } else { "" },
         p.log.first_day().map_or(String::new(), |d| format!(", since {}", store::long_date(d))));
     c.paragraph(MARGIN, bottom - 32.0, lw, &note, 12.0, MUTED);
@@ -312,7 +312,7 @@ fn settings_page(c: &Canvas, p: &Page, w: f32, out: &mut Output) {
     // The tick only reports; the button is what changes it.
     let d = y + 158.0;
     c.text(x1, d, cw, "Temperature driver", 14.0, true, TEXT, Align::Left);
-    c.paragraph(x1, d + 26.0, cw, "Lets WattBar read the processor and integrated graphics temperatures. Windows will ask for permission.", 13.0, MUTED);
+    c.paragraph(x1, d + 26.0, cw, "Lets Rigjoule read the processor and integrated graphics temperatures. Windows will ask for permission.", 13.0, MUTED);
     tick(c, Rect::new(x1, d + 66.0, cw, 27.0), p.installed, false, if p.installed { "Driver installed" } else { "Driver not installed" });
     let r = Rect::new(x1, d + 100.0, 112.0, 30.0);
     if p.installed || p.installing {

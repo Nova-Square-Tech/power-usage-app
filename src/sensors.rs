@@ -292,7 +292,7 @@ impl Igcl {
     }
 }
 
-/// CPU and integrated GPU temperatures from WattBar's sensor service. Nothing while it is not running.
+/// CPU and integrated GPU temperatures from Rigjoule's sensor service. Nothing while it is not running.
 pub fn chip_temps(name: &str) -> link::Temps {
     unsafe {
         let h = OpenFileMappingW(4, 0, wide(name).as_ptr());
@@ -642,7 +642,7 @@ mod tests {
     fn reads_the_shared_memory() {
         #[link(name = "kernel32")]
         extern "system" { fn CreateFileMappingW(file: isize, sec: *const c_void, protect: u32, high: u32, low: u32, name: *const u16) -> isize; }
-        let name = format!("Local\\WattBar.Test.{}", std::process::id());
+        let name = format!("Local\\Rigjoule.Test.{}", std::process::id());
         assert_eq!(chip_temps(&name), (None, None), "service not installed");
         unsafe {
             let h = CreateFileMappingW(-1, std::ptr::null(), 4, 0, 4096, wide(&name).as_ptr());
@@ -663,7 +663,7 @@ mod tests {
 
     #[test]
     fn sleep_is_not_counted() {
-        let dir = std::env::temp_dir().join(format!("wattbar-rec-{}.csv", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rigjoule-rec-{}.csv", std::process::id()));
         let shared = Shared { sample: Mutex::new(None), stats: Default::default(), settings: Default::default(), log: EnergyLog::open(dir) };
         for t in [0.0, 1.0, 2.0, 5000.0, 5001.0] {
             shared.record(Sample { time: t, components: vec![Component::new(FANS, "x", String::new(), Source::Estimated, 100.0)], ..Default::default() });

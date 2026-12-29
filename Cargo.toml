@@ -1,11 +1,11 @@
 [package]
-name = "wattbar"
-version = "2.2.0"
+name = "rigjoule"
+version = "2.3.0"
 edition = "2021"
 description = "Live PC power draw, usage and temperatures"
 
 [[bin]]
-name = "WattBar"
+name = "Rigjoule"
 path = "src/main.rs"
 
 [dependencies.windows]

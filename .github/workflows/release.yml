@@ -34,9 +34,9 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $version = (cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages[0].version
-          $name = "WattBar-$version-windows-x64"
+          $name = "Rigjoule-$version-windows-x64"
           New-Item -ItemType Directory "out/$name" | Out-Null
-          Copy-Item target/release/WattBar.exe, driver/*, README.md "out/$name"
+          Copy-Item target/release/Rigjoule.exe, driver/*, README.md "out/$name"
           Compress-Archive "out/$name" "out/$name.zip"
           Remove-Item "out/$name" -Recurse
           Copy-Item driver/PawnIO_setup.exe out
@@ -47,7 +47,7 @@ jobs:
           "version=$version" >> $env:GITHUB_OUTPUT
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: WattBar
+          name: Rigjoule
           path: out/
           if-no-files-found: error
 
@@ -75,16 +75,16 @@ jobs:
           fi
       - name: Get the build
         if: steps.check.outputs.new
-        run: gh run download "$GITHUB_RUN_ID" --name WattBar --dir out
+        run: gh run download "$GITHUB_RUN_ID" --name Rigjoule --dir out
       - name: Publish the release
         if: steps.check.outputs.new
         run: |
           cat > notes.md <<'NOTES'
-          Unzip `WattBar-*-windows-x64.zip` anywhere and run `WattBar.exe`. The PawnIO 2.2.0 driver installer is in the zip, and also attached on its own. To read the processor and integrated graphics temperatures, open *Settings* in WattBar and press *Install driver*.
+          Unzip `Rigjoule-*-windows-x64.zip` anywhere and run `Rigjoule.exe`. The PawnIO 2.2.0 driver installer is in the zip, and also attached on its own. To read the processor and integrated graphics temperatures, open *Settings* in Rigjoule and press *Install driver*.
 
-          WattBar is not code-signed, so Windows may warn before the first start. `SHA256SUMS.txt` lists the checksums of the files here.
+          Rigjoule is not code-signed, so Windows may warn before the first start. `SHA256SUMS.txt` lists the checksums of the files here.
 
           PawnIO is by namazso: [driver source](https://github.com/namazso/PawnIO), [module source](https://github.com/namazso/PawnIO.Modules).
           NOTES
           (cd out && sha256sum --check SHA256SUMS.txt)
-          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "WattBar ${TAG#v}" --notes-file notes.md --generate-notes
+          gh release create "$TAG" out/* --target "$GITHUB_SHA" --title "Rigjoule ${TAG#v}" --notes-file notes.md --generate-notes

@@ -1,4 +1,4 @@
-//! WattBar: live PC power draw, usage and temperatures on the taskbar, in a widget and in a detail view.
+//! Rigjoule: live PC power draw, usage and temperatures on the taskbar, in a widget and in a detail view.
 #![windows_subsystem = "windows"]
 mod check;
 mod draw;
@@ -85,18 +85,19 @@ fn main() {
         return;
     }
     unsafe {
-        let show = CreateEventW(None, false, false, w!(r"Local\WattBar.Show")).unwrap();
-        let quit = CreateEventW(None, false, false, w!(r"Local\WattBar.Quit")).unwrap();
-        let _mutex = CreateMutexW(None, true, w!(r"Local\WattBar.Instance"));
+        let show = CreateEventW(None, false, false, w!(r"Local\Rigjoule.Show")).unwrap();
+        let quit = CreateEventW(None, false, false, w!(r"Local\Rigjoule.Quit")).unwrap();
+        let _mutex = CreateMutexW(None, true, w!(r"Local\Rigjoule.Instance"));
         let running = GetLastError() == ERROR_ALREADY_EXISTS;
         if has("--quit") { if running { let _ = SetEvent(quit); } return; }
         if running { let _ = SetEvent(show); return; } // bring up the detail view of the one already running
+        store::take_over();
         if let Err(e) = run(has("--tray"), show, quit) { store::log(&format!("Could not start: {e}")); }
     }
 }
 
 unsafe fn run(tray_only: bool, show: HANDLE, quit: HANDLE) -> windows::core::Result<()> {
-    let shared: &'static Shared = Box::leak(Box::new(Shared { sample: Default::default(), stats: Default::default(), settings: store::Settings::load().into(), log: store::EnergyLog::open(store::beside("WattBar.history.csv")) }));
+    let shared: &'static Shared = Box::leak(Box::new(Shared { sample: Default::default(), stats: Default::default(), settings: store::Settings::load().into(), log: store::EnergyLog::open(store::beside("Rigjoule.history.csv")) }));
     let a: &'static App = Box::leak(Box::new(App {
         shared, canvas: Canvas::new()?, main: Cell::new(NONE), details: Cell::new(NONE), widget: Cell::new(NONE), bar: Cell::new(NONE), taskbar: Cell::new(NONE),
         page: Default::default(), hits: Default::default(), charts: Default::default(), scale: Cell::new(1.0), mouse: Cell::new(None), hover: Cell::new(false), focus: Cell::new(None),
@@ -108,15 +109,15 @@ unsafe fn run(tray_only: bool, show: HANDLE, quit: HANDLE) -> windows::core::Res
 
     let module = GetModuleHandleW(None)?;
     let icon = |size| LoadImageW(Some(module.into()), PCWSTR(1 as _), IMAGE_ICON, size, size, LR_DEFAULTCOLOR).map(|h| HICON(h.0)).unwrap_or_default();
-    for (name, proc) in [(w!("WattBarMain"), main_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (w!("WattBarDetails"), details_proc), (w!("WattBarWidget"), widget_proc), (w!("WattBarReadout"), bar_proc)] {
+    for (name, proc) in [(w!("RigjouleMain"), main_proc as unsafe extern "system" fn(HWND, u32, WPARAM, LPARAM) -> LRESULT), (w!("RigjouleDetails"), details_proc), (w!("RigjouleWidget"), widget_proc), (w!("RigjouleReadout"), bar_proc)] {
         RegisterClassExW(&WNDCLASSEXW {
             cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32, style: CS_DBLCLKS, lpfnWndProc: Some(proc), hInstance: module.into(), lpszClassName: name,
             hCursor: LoadCursorW(None, IDC_ARROW)?, hIcon: icon(GetSystemMetrics(SM_CXICON)), hIconSm: icon(GetSystemMetrics(SM_CXSMICON)), ..Default::default()
         });
     }
     // A normal hidden window rather than a message-only one, so it hears about shutdown and display changes.
-    a.main.set(CreateWindowExW(WS_EX_TOOLWINDOW, w!("WattBarMain"), w!("WattBar background"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?);
-    a.details.set(CreateWindowExW(WS_EX_CONTROLPARENT, w!("WattBarDetails"), w!("WattBar"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1264, 680, None, None, Some(module.into()), None)?);
+    a.main.set(CreateWindowExW(WS_EX_TOOLWINDOW, w!("RigjouleMain"), w!("Rigjoule background"), WS_POPUP, 0, 0, 0, 0, None, None, Some(module.into()), None)?);
+    a.details.set(CreateWindowExW(WS_EX_CONTROLPARENT, w!("RigjouleDetails"), w!("Rigjoule"), WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT, 1264, 680, None, None, Some(module.into()), None)?);
     let dark = BOOL(1);
     let _ = DwmSetWindowAttribute(a.details.get(), DWMWA_USE_IMMERSIVE_DARK_MODE, &dark as *const _ as _, 4);
     let mut edits = [NONE; view::FIELDS];
@@ -403,7 +404,7 @@ impl App {
         unsafe {
             if s.show_widget {
                 if self.widget.get() == NONE {
-                    if let Ok(h) = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("WattBarWidget"), w!("WattBar widget"), WS_POPUP, 0, 0, 10, 10, None, None, None, None) {
+                    if let Ok(h) = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, w!("RigjouleWidget"), w!("Rigjoule widget"), WS_POPUP, 0, 0, 10, 10, None, None, None, None) {
                         self.widget.set(h);
                         self.place_widget();
                         self.draw_widget();
@@ -467,7 +468,7 @@ impl App {
             }
             if bar == NONE { return; }
             if self.bar.get() == NONE {
-                let Ok(h) = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, w!("WattBarReadout"), w!("WattBar taskbar readout"), WS_POPUP, -10000, -10000, 10, 10, Some(bar), None, None, None) else { return };
+                let Ok(h) = CreateWindowExW(WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_TOPMOST, w!("RigjouleReadout"), w!("Rigjoule taskbar readout"), WS_POPUP, -10000, -10000, 10, 10, Some(bar), None, None, None) else { return };
                 self.bar.set(h);
                 self.taskbar.set(bar);
                 self.draw_bar();
@@ -492,7 +493,7 @@ impl App {
         let mut n = NOTIFYICONDATAW { cbSize: std::mem::size_of::<NOTIFYICONDATAW>() as u32, hWnd: self.main.get(), uID: 1, uFlags: NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP, uCallbackMessage: TRAY, ..Default::default() };
         let s = self.sample();
         let p = |id| s.as_ref().and_then(|s| s.percent(id)).map_or("--".into(), |v| format!("{v:.0}%"));
-        let tip = s.as_ref().map_or("WattBar".to_string(), |s| format!("WattBar: {:.0} W total\nCPU {}, iGPU {}\nGPU {}\nRAM {}", s.total(), p(CPU), p(IGPU), p(GPU), s.memory));
+        let tip = s.as_ref().map_or("Rigjoule".to_string(), |s| format!("Rigjoule: {:.0} W total\nCPU {}, iGPU {}\nGPU {}\nRAM {}", s.total(), p(CPU), p(IGPU), p(GPU), s.memory));
         for (d, c) in n.szTip.iter_mut().zip(tip.encode_utf16().take(127)) { *d = c; }
         let text = s.as_ref().map_or("--".to_string(), |s| format!("{:.0}", s.total().min(999.0)));
         unsafe {
@@ -519,7 +520,7 @@ impl App {
             let _ = AppendMenuW(m, tick(s.show_widget), 2, w!("Desktop widget"));
             let _ = AppendMenuW(m, tick(s.show_taskbar), 3, w!("Taskbar readout"));
             let _ = AppendMenuW(m, MF_SEPARATOR, 0, None);
-            let _ = AppendMenuW(m, MF_STRING, 4, w!("Quit WattBar"));
+            let _ = AppendMenuW(m, MF_STRING, 4, w!("Quit Rigjoule"));
             let mut p = POINT::default();
             let _ = GetCursorPos(&mut p);
             let _ = SetForegroundWindow(self.main.get()); // or the menu would not close on a click elsewhere

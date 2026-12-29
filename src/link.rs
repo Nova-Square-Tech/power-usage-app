@@ -1,8 +1,8 @@
-//! The few bytes of shared memory through which the sensor service hands its readings to WattBar.
+//! The few bytes of shared memory through which the sensor service hands its readings to Rigjoule.
 use std::sync::atomic::{fence, AtomicU64, Ordering::*};
 
-pub const NAME: &str = "Global\\WattBar.Sensor";
-const MAGIC: u64 = u64::from_le_bytes(*b"WattBar1");
+pub const NAME: &str = "Global\\Rigjoule.Sensor";
+const MAGIC: u64 = u64::from_le_bytes(*b"Rigjoul1");
 
 /// Written by the service only. `turn` is odd while a write is under way.
 #[repr(C)]

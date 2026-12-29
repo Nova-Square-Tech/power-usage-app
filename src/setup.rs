@@ -1,4 +1,4 @@
-//! Installs the PawnIO driver and WattBar's sensor service from the Settings page. WattBar starts a second copy
+//! Installs the PawnIO driver and Rigjoule's sensor service from the Settings page. Rigjoule starts a second copy
 //! of itself as administrator with `--setup-sensors`, and that copy reports back through its exit code.
 use crate::{link, sensors};
 use std::os::windows::process::CommandExt;
@@ -18,7 +18,10 @@ const INSTALLER: &str = "PawnIO_setup.exe";
 const URL: &str = "https://github.com/namazso/PawnIO.Setup/releases/download/2.2.0/PawnIO_setup.exe";
 /// SHA-256 of the 2.2.0 installer, as published on GitHub. A new version needs both lines changed.
 const SHA256: &str = "1f519a22e47187f70a1379a48ca604981c4fcf694f4e65b734aaa74a9fba3032";
-const SERVICE: PCWSTR = w!("WattBarSensor");
+const SERVICE: PCWSTR = w!("RigjouleSensor");
+/// The service and folder from before the app was renamed. Setup replaces them.
+const OLD_SERVICE: PCWSTR = w!("WattBarSensor");
+const OLD_FOLDER: &str = "WattBar";
 
 const DONE: u32 = 0;
 const NO_FOLDER: u32 = 10;
@@ -60,14 +63,14 @@ fn recent(version: &str) -> bool {
 struct Handle(SC_HANDLE);
 impl Drop for Handle { fn drop(&mut self) { unsafe { let _ = CloseServiceHandle(self.0); } } }
 
-unsafe fn open(manager: u32, access: u32) -> windows::core::Result<(Handle, windows::core::Result<Handle>)> {
+unsafe fn open(name: PCWSTR, manager: u32, access: u32) -> windows::core::Result<(Handle, windows::core::Result<Handle>)> {
     let m = Handle(OpenSCManagerW(None, None, manager)?);
-    let s = OpenServiceW(m.0, SERVICE, access).map(Handle);
+    let s = OpenServiceW(m.0, name, access).map(Handle);
     Ok((m, s))
 }
 
 /// True when the driver and the service are both set up. Cheap enough to ask once a second.
-pub fn installed() -> bool { driver_installed() && matches!(unsafe { open(SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS) }, Ok((_, Ok(_)))) }
+pub fn installed() -> bool { driver_installed() && matches!(unsafe { open(SERVICE, SC_MANAGER_CONNECT, SERVICE_QUERY_STATUS) }, Ok((_, Ok(_)))) }
 
 /// Shows the Windows administrator prompt, waits for the setup to end and returns its exit code.
 pub fn run_elevated(argument: PCWSTR, window: isize) -> u32 {
@@ -88,12 +91,12 @@ pub fn run_elevated(argument: PCWSTR, window: isize) -> u32 {
 // ------------------------------------------------------------ everything below runs as administrator
 
 /// Program Files, because a service must not run a file that ordinary programs can replace.
-fn folder() -> Option<PathBuf> {
+fn folder(name: &str) -> Option<PathBuf> {
     unsafe {
         let p = SHGetKnownFolderPath(&FOLDERID_ProgramFiles, KF_FLAG_DEFAULT, None).ok()?;
         let s = p.to_string().ok();
         CoTaskMemFree(Some(p.0 as _));
-        Some(Path::new(&s?).join("WattBar"))
+        Some(Path::new(&s?).join(name))
     }
 }
 
@@ -103,7 +106,7 @@ fn genuine(file: &Path) -> bool {
     unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, &data, &mut hash) }.is_ok() && hash.iter().map(|b| format!("{b:02x}")).collect::<String>() == SHA256
 }
 
-/// Puts a checked installer in the protected folder: the copy beside WattBar.exe, or else the one on GitHub.
+/// Puts a checked installer in the protected folder: the copy beside Rigjoule.exe, or else the one on GitHub.
 fn fetch(beside: &Path, to: &Path, url: &str) -> Result<(), u32> {
     if std::fs::copy(beside, to).is_ok() && genuine(to) { return Ok(()); }
     let _ = std::fs::remove_file(to);
@@ -124,16 +127,16 @@ unsafe fn stop(service: &Handle) {
 }
 
 unsafe fn start_service(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
-    let exe = dir.join("WattBarSensor.exe");
+    let exe = dir.join("RigjouleSensor.exe");
     let command = HSTRING::from(format!("\"{}\" --service", exe.display()));
-    let (manager, old) = open(SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE, SERVICE_ALL_ACCESS)?;
+    let (manager, old) = open(SERVICE, SC_MANAGER_CONNECT | SC_MANAGER_CREATE_SERVICE, SERVICE_ALL_ACCESS)?;
     if let Ok(s) = &old { stop(s); }
     std::fs::copy(std::env::current_exe()?, &exe)?;
     let service = match old {
         Ok(s) => { ChangeServiceConfigW(s.0, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, &command, None, None, None, None, None, None)?; s }
-        Err(_) => Handle(CreateServiceW(manager.0, SERVICE, w!("WattBar sensor service"), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, &command, None, None, None, None, None)?),
+        Err(_) => Handle(CreateServiceW(manager.0, SERVICE, w!("Rigjoule sensor service"), SERVICE_ALL_ACCESS, SERVICE_WIN32_OWN_PROCESS, SERVICE_AUTO_START, SERVICE_ERROR_NORMAL, &command, None, None, None, None, None)?),
     };
-    let mut text: Vec<u16> = "Reads the processor and integrated graphics temperatures for WattBar.\0".encode_utf16().collect();
+    let mut text: Vec<u16> = "Reads the processor and integrated graphics temperatures for Rigjoule.\0".encode_utf16().collect();
     let _ = ChangeServiceConfig2W(service.0, SERVICE_CONFIG_DESCRIPTION, Some(&SERVICE_DESCRIPTIONW { lpDescription: windows::core::PWSTR(text.as_mut_ptr()) } as *const _ as _));
     let mut restart = SC_ACTION { Type: SC_ACTION_RESTART, Delay: 60_000 };
     let _ = ChangeServiceConfig2W(service.0, SERVICE_CONFIG_FAILURE_ACTIONS, Some(&SERVICE_FAILURE_ACTIONSW { dwResetPeriod: 86_400, cActions: 1, lpsaActions: &mut restart, ..Default::default() } as *const _ as _));
@@ -142,7 +145,7 @@ unsafe fn start_service(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 fn install() -> Result<u32, u32> {
-    let dir = folder().ok_or(NO_FOLDER)?;
+    let dir = folder("Rigjoule").ok_or(NO_FOLDER)?;
     std::fs::create_dir_all(&dir).map_err(|_| NO_FOLDER)?;
     let mut result = DONE;
     if !driver_installed() {
@@ -153,6 +156,7 @@ fn install() -> Result<u32, u32> {
         match ran.ok().and_then(|s| s.code()) { Some(0) => {} Some(3010) => result = RESTART, _ => return Err(DRIVER_FAILED) }
     }
     if let Err(e) = unsafe { start_service(&dir) } { crate::store::log(&format!("Sensor service: {e}")); return Err(SERVICE_FAILED); }
+    delete(OLD_SERVICE, OLD_FOLDER, &["WattBarSensor.exe", "WattBar.log", "IntelMSR.bin", "IntelMCHBAR.bin"]);
     for _ in 0..20 {
         if sensors::chip_temps(link::NAME).0.is_some() { return Ok(result); }
         std::thread::sleep(Duration::from_millis(500));
@@ -167,15 +171,17 @@ pub fn setup() -> u32 {
 }
 
 /// `--remove-sensors`. Leaves the driver, which other programs may use.
-pub fn remove() -> u32 {
+pub fn remove() -> u32 { delete(SERVICE, "Rigjoule", &["RigjouleSensor.exe", "Rigjoule.log"]) }
+
+fn delete(service: PCWSTR, dir: &str, files: &[&str]) -> u32 {
     unsafe {
-        if let Ok((_, Ok(s))) = open(SC_MANAGER_CONNECT, SERVICE_ALL_ACCESS) {
+        if let Ok((_, Ok(s))) = open(service, SC_MANAGER_CONNECT, SERVICE_ALL_ACCESS) {
             stop(&s);
             if DeleteService(s.0).is_err() { return SERVICE_FAILED; }
         }
     }
-    let Some(dir) = folder() else { return NO_FOLDER };
-    for f in ["WattBarSensor.exe", "WattBar.log"] { let _ = std::fs::remove_file(dir.join(f)); }
+    let Some(dir) = folder(dir) else { return NO_FOLDER };
+    for f in files { let _ = std::fs::remove_file(dir.join(f)); }
     let _ = std::fs::remove_dir(dir); // only succeeds when empty
     DONE
 }
@@ -183,7 +189,7 @@ pub fn remove() -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn temp(name: &str) -> PathBuf { std::env::temp_dir().join(format!("wattbar-{name}-{}", std::process::id())) }
+    fn temp(name: &str) -> PathBuf { std::env::temp_dir().join(format!("rigjoule-{name}-{}", std::process::id())) }
 
     #[test]
     fn versions() {
@@ -194,7 +200,7 @@ mod tests {
     #[test]
     fn local_installer_is_used_and_checked() {
         let to = temp("local");
-        let nowhere = "https://wattbar.invalid/x.exe";
+        let nowhere = "https://rigjoule.invalid/x.exe";
         assert_eq!(fetch(Path::new("driver/PawnIO_setup.exe"), &to, nowhere), Ok(()));
         assert!(genuine(&to));
         assert_eq!(fetch(Path::new("Cargo.toml"), &to, nowhere), Err(NO_DOWNLOAD), "a wrong file is never kept");

@@ -38,8 +38,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
-name = "wattbar"
-version = "2.2.0"
+name = "rigjoule"
+version = "2.3.0"
 dependencies = [
  "windows",
  "windows-numerics",

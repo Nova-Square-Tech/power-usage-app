@@ -11,7 +11,7 @@ pub fn beside(name: &str) -> PathBuf {
 }
 
 pub fn log(message: &str) {
-    let path = beside("WattBar.log");
+    let path = beside("Rigjoule.log");
     if std::fs::metadata(&path).map(|m| m.len() > 500_000).unwrap_or(false) {
         let _ = std::fs::remove_file(&path);
     }
@@ -108,7 +108,7 @@ impl Default for Settings {
 
 impl Settings {
     pub fn load() -> Settings {
-        match std::fs::read_to_string(beside("WattBar.settings.txt")) {
+        match std::fs::read_to_string(beside("Rigjoule.settings.txt")) {
             Ok(text) => Settings::parse(&text),
             Err(e) => {
                 if e.kind() != ErrorKind::NotFound { log(&format!("Could not read settings: {e}")); }
@@ -147,7 +147,7 @@ impl Settings {
     }
 
     pub fn save(&self) -> bool {
-        match replace_file(&beside("WattBar.settings.txt"), &self.write()) {
+        match replace_file(&beside("Rigjoule.settings.txt"), &self.write()) {
             Ok(()) => true,
             Err(e) => { log(&format!("Could not save settings: {e}")); false }
         }
@@ -190,18 +190,38 @@ fn start_command() -> Vec<u16> {
     format!("\"{}\" --tray\0", std::env::current_exe().unwrap_or_default().display()).encode_utf16().collect()
 }
 
-pub fn starts_with_windows() -> bool {
+fn startup_entry(name: PCWSTR) -> Option<String> {
     let mut buf = [0u16; 1024];
     let mut size = 2048u32;
-    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, w!("WattBar"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut size)) };
-    rc.is_ok() && String::from_utf16_lossy(&buf[..size as usize / 2]).eq_ignore_ascii_case(&String::from_utf16_lossy(&start_command()))
+    let rc = unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, name, RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr() as _), Some(&mut size)) };
+    rc.is_ok().then(|| String::from_utf16_lossy(&buf[..size as usize / 2]))
+}
+
+pub fn starts_with_windows() -> bool { startup_entry(w!("Rigjoule")).is_some_and(|c| c.eq_ignore_ascii_case(&String::from_utf16_lossy(&start_command()))) }
+
+/// Rigjoule was called WattBar up to 2.2.0. Takes over what that version left in the same folder.
+pub fn take_over() {
+    take_over_files(&beside(""));
+    let old = format!("\"{}\"", beside("WattBar.exe").display()).to_lowercase();
+    if startup_entry(w!("WattBar")).is_some_and(|c| c.to_lowercase().starts_with(&old)) && set_start_with_windows(true) {
+        unsafe { let _ = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("WattBar")); }
+    }
+}
+
+fn take_over_files(dir: &std::path::Path) {
+    for end in ["settings.txt", "history.csv"] {
+        let (old, new) = (dir.join(format!("WattBar.{end}")), dir.join(format!("Rigjoule.{end}")));
+        if old.exists() && !new.exists() {
+            if let Err(e) = std::fs::rename(&old, &new) { log(&format!("Could not take over {}: {e}", old.display())); }
+        }
+    }
 }
 
 pub fn set_start_with_windows(on: bool) -> bool {
     let command = start_command();
     let rc = unsafe {
-        if on { RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("WattBar"), REG_SZ.0, Some(command.as_ptr() as _), command.len() as u32 * 2) }
-        else { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("WattBar")) }
+        if on { RegSetKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("Rigjoule"), REG_SZ.0, Some(command.as_ptr() as _), command.len() as u32 * 2) }
+        else { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN_KEY, w!("Rigjoule")) }
     };
     if rc.is_err() && on { log(&format!("Could not change startup: error {}", rc.0)); }
     rc.is_ok() || !on
@@ -209,7 +229,7 @@ pub fn set_start_with_windows(on: bool) -> bool {
 
 // ---------------------------------------------------------------- energy history
 
-/// Energy used in one day or month. Hours is how long WattBar was running to count it.
+/// Energy used in one day or month. Hours is how long Rigjoule was running to count it.
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
 pub struct Usage { pub start: i64, pub kwh: f64, pub hours: f64 }
 
@@ -306,8 +326,22 @@ impl EnergyLog {
 mod tests {
     use super::*;
 
+    #[test]
+    fn old_files_are_taken_over_but_never_replace_new_ones() {
+        let dir = std::env::temp_dir().join(format!("rigjoule-old-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let put = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        let get = |name: &str| std::fs::read_to_string(dir.join(name)).ok();
+        put("WattBar.history.csv", "old"); put("WattBar.settings.txt", "old"); put("Rigjoule.settings.txt", "new");
+        take_over_files(&dir);
+        assert_eq!((get("Rigjoule.history.csv").as_deref(), get("WattBar.history.csv")), (Some("old"), None));
+        assert_eq!((get("Rigjoule.settings.txt").as_deref(), get("WattBar.settings.txt").as_deref()), (Some("new"), Some("old")));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+
     fn temp(name: &str, text: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("wattbar-test-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("rigjoule-test-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let p = dir.join("h.csv");
         std::fs::write(&p, text).unwrap();

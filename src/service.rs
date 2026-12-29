@@ -1,5 +1,5 @@
-//! The low-level half of WattBar. A small Windows service that reads the CPU package and
-//! integrated GPU temperature registers once a second and publishes them for WattBar to read.
+//! The low-level half of Rigjoule. A small Windows service that reads the CPU package and
+//! integrated GPU temperature registers once a second and publishes them for Rigjoule to read.
 //!
 //! Only kernel code can reach these registers, so each read goes through the signed PawnIO driver. The driver
 //! runs two of its own signed modules, built in here, and this service calls only their read functions.
@@ -98,7 +98,7 @@ unsafe extern "system" fn control(code: u32) {
 }
 
 unsafe extern "system" fn service(_: u32, _: *mut PWSTR) {
-    let Ok(h) = RegisterServiceCtrlHandlerW(w!("WattBarSensor"), Some(control)) else { return };
+    let Ok(h) = RegisterServiceCtrlHandlerW(w!("RigjouleSensor"), Some(control)) else { return };
     STATUS.store(h.0 as isize, SeqCst);
     let block = match publish() { Ok(b) => b, Err(e) => return report(SERVICE_STOPPED, WIN32_ERROR::from_error(&e).map_or(1, |e| e.0)) };
     report(SERVICE_RUNNING, 0);
@@ -129,7 +129,7 @@ pub fn once() {
 
 /// `--service`, which only Windows uses.
 pub fn run() {
-    let mut name: Vec<u16> = "WattBarSensor\0".encode_utf16().collect();
+    let mut name: Vec<u16> = "RigjouleSensor\0".encode_utf16().collect();
     let table = [SERVICE_TABLE_ENTRYW { lpServiceName: PWSTR(name.as_mut_ptr()), lpServiceProc: Some(service) }, SERVICE_TABLE_ENTRYW::default()];
     unsafe { let _ = StartServiceCtrlDispatcherW(table.as_ptr()); }
 }
